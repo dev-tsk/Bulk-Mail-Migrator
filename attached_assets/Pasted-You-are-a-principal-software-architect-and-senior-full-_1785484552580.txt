@@ -1,0 +1,465 @@
+You are a principal software architect and senior full-stack engineer.
+
+Your job is to build a production-grade IMAP Archive Connector.
+
+This is NOT a simple email migration tool.
+
+It is the first ingestion connector for a larger Corporate Memory platform.
+
+The software must be designed so future connectors (Microsoft Graph, Gmail API, PST, EML import, Exchange, Google Workspace, etc.) can reuse the same ingestion pipeline.
+
+=========================================================
+PROJECT GOAL
+=========================================================
+
+The application imports email from hundreds of IMAP accounts into ONE archive IMAP account while maintaining complete metadata, verification, resumability and auditability.
+
+The archive account will be hosted on Fastmail.
+
+The system must be capable of handling:
+
+- 270+ source accounts
+- 1.5 million+ emails
+- 80GB+ data
+- long-running migrations
+- resumable jobs
+- concurrent workers
+- zero message loss
+
+The application must be production quality.
+
+Never sacrifice reliability for simplicity.
+
+=========================================================
+TECH STACK
+=========================================================
+
+Node.js
+
+TypeScript
+
+Express
+
+PostgreSQL
+
+Drizzle ORM
+
+React
+
+React Query
+
+OpenAPI
+
+Zod
+
+imapflow
+
+pg-boss
+
+Server Sent Events
+
+Docker
+
+=========================================================
+ARCHITECTURE
+=========================================================
+
+Separate the application into:
+
+UI
+
+↓
+
+REST API
+
+↓
+
+Job Queue
+
+↓
+
+Migration Workers
+
+↓
+
+IMAP Connector
+
+↓
+
+Verification Engine
+
+↓
+
+Audit Log
+
+↓
+
+Database
+
+Never perform migration work inside API requests.
+
+Everything must be background jobs.
+
+=========================================================
+DATABASE
+=========================================================
+
+Create tables for:
+
+Source Accounts
+
+Destination Account
+
+Migration Runs
+
+Migration Jobs
+
+Folder Mappings
+
+Message Checkpoints
+
+Migration Statistics
+
+Verification Results
+
+Audit Logs
+
+Errors
+
+Every table should include:
+
+UUID
+
+timestamps
+
+status
+
+retry count
+
+=========================================================
+SECURITY
+=========================================================
+
+Encrypt every IMAP password using SESSION_SECRET.
+
+Never store plaintext credentials.
+
+Support encrypted export/import.
+
+=========================================================
+SOURCE ACCOUNTS
+=========================================================
+
+Support:
+
+Manual creation
+
+CSV bulk import
+
+CSV update
+
+Enable / Disable
+
+Grouping
+
+Tags
+
+Connection test
+
+Folder discovery
+
+=========================================================
+DESTINATION
+=========================================================
+
+Support one Fastmail IMAP account.
+
+Connection testing.
+
+Folder creation.
+
+Automatic folder generation.
+
+=========================================================
+FOLDER STRUCTURE
+=========================================================
+
+Store every mailbox separately.
+
+Example
+
+Archive/
+
+sales@company.com/
+
+Inbox
+
+Sent
+
+Projects
+
+Support
+
+etc
+
+Folder mappings must support:
+
+manual mapping
+
+wildcards
+
+templates
+
+=========================================================
+MIGRATION
+=========================================================
+
+Each migration consists of stages.
+
+Stage 1
+
+Connect
+
+Stage 2
+
+Folder Discovery
+
+Stage 3
+
+Estimate
+
+Stage 4
+
+Copy
+
+Stage 5
+
+Verify
+
+Stage 6
+
+Finalize
+
+Every stage must be resumable.
+
+=========================================================
+CHECKPOINTS
+=========================================================
+
+Never rely only on UID.
+
+Track:
+
+UID
+
+UIDVALIDITY
+
+RFC822 Message-ID
+
+SHA256
+
+Internal Date
+
+Size
+
+Destination Folder
+
+Migration Timestamp
+
+Status
+
+This allows migrations to resume safely.
+
+=========================================================
+VERIFICATION
+=========================================================
+
+For every folder verify:
+
+Server Count
+
+Copied Count
+
+Errors
+
+Missing Messages
+
+Skipped Messages
+
+Hash Sample Verification
+
+Random Message Verification
+
+Only mark a folder COMPLETE after verification.
+
+=========================================================
+CONCURRENCY
+=========================================================
+
+Support configurable concurrency.
+
+Default:
+
+5 accounts simultaneously.
+
+Migration of folders within one mailbox should also be parallel where safe.
+
+Workers must recover automatically after restart.
+
+=========================================================
+ERROR HANDLING
+=========================================================
+
+Categorize failures.
+
+Authentication
+
+Timeout
+
+Network
+
+Folder Missing
+
+Append Failed
+
+Quota
+
+Permission
+
+Corrupt Email
+
+Unknown
+
+Automatic retry with exponential backoff.
+
+=========================================================
+PROGRESS
+=========================================================
+
+Provide Server Sent Events.
+
+Real-time updates.
+
+Overall migration
+
+Per mailbox
+
+Per folder
+
+Current message
+
+Emails per second
+
+MB per second
+
+ETA
+
+Failures
+
+Retries
+
+=========================================================
+AUDIT LOG
+=========================================================
+
+Every operation is logged.
+
+Every copied message.
+
+Every retry.
+
+Every failure.
+
+Support CSV export.
+
+=========================================================
+REPORTS
+=========================================================
+
+Migration Summary
+
+Accounts Completed
+
+Accounts Failed
+
+Messages Copied
+
+Data Copied
+
+Elapsed Time
+
+Verification Results
+
+Retry Recommendations
+
+=========================================================
+UI
+=========================================================
+
+Dashboard
+
+Source Accounts
+
+Destination
+
+Folder Mapping
+
+Migration Wizard
+
+Live Dashboard
+
+Logs
+
+Verification
+
+Reports
+
+Settings
+
+=========================================================
+IMPORTANT ENGINEERING RULES
+=========================================================
+
+Never duplicate code.
+
+Never use "any".
+
+Everything typed.
+
+No TODO placeholders.
+
+No mocked data.
+
+No fake progress.
+
+No polling.
+
+Only SSE.
+
+Every migration must survive server restart.
+
+Every operation must be idempotent.
+
+Every API documented in OpenAPI.
+
+Generate React Query hooks.
+
+Write clean production-quality code.
+
+=========================================================
+IMPLEMENTATION
+=========================================================
+
+Do NOT generate everything at once.
+
+Break the project into small implementation phases.
+
+At the end of each phase:
+
+1. Explain what was built.
+2. Verify it compiles.
+3. Verify database migrations.
+4. Verify API routes.
+5. Wait for approval before continuing.
+
+Never continue automatically to the next phase.
