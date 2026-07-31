@@ -1,39 +1,55 @@
 import type PgBoss from "pg-boss";
 import { logger } from "../lib/logger";
+import { getSettings } from "../lib/settings";
+import { JOB_TYPES, type JobType, type MigrationJobPayload } from "./job-types";
+import {
+  handleConnect,
+  handleFolderDiscovery,
+  handleEstimate,
+  handleCopy,
+  handleVerify,
+  handleFinalize,
+} from "./migration-worker";
 
-/** Migration stage job names — kept in one place so workers and API routes
- *  never diverge. */
-export const JOB_TYPES = {
-  CONNECT: "migration:connect",
-  FOLDER_DISCOVERY: "migration:folder-discovery",
-  ESTIMATE: "migration:estimate",
-  COPY: "migration:copy",
-  VERIFY: "migration:verify",
-  FINALIZE: "migration:finalize",
-} as const;
+export { JOB_TYPES, type JobType, type MigrationJobPayload };
 
-export type JobType = (typeof JOB_TYPES)[keyof typeof JOB_TYPES];
+type StageHandler = (payload: MigrationJobPayload) => Promise<void>;
+
+const handlers: Record<string, StageHandler> = {
+  [JOB_TYPES.CONNECT]: handleConnect,
+  [JOB_TYPES.FOLDER_DISCOVERY]: handleFolderDiscovery,
+  [JOB_TYPES.ESTIMATE]: handleEstimate,
+  [JOB_TYPES.COPY]: handleCopy,
+  [JOB_TYPES.VERIFY]: handleVerify,
+  [JOB_TYPES.FINALIZE]: handleFinalize,
+};
 
 /**
- * Register all migration stage workers with pg-boss.
- * Phase 1: each handler is a no-op stub — real implementations come in Phase 2.
- * Workers automatically resume on server restart because pg-boss tracks job
- * state in PostgreSQL.
+ * Register concurrent workers for each migration pipeline stage.
+ *
+ * Each stage gets `concurrencyLimit` independent worker registrations so
+ * pg-boss distributes jobs across them.  batchSize: 1 ensures a single job
+ * failure only retries that one job (not the entire batch).
  */
 export async function registerWorkers(boss: PgBoss): Promise<void> {
-  for (const jobType of Object.values(JOB_TYPES)) {
-    await boss.work(
-      jobType,
-      { batchSize: 5 },
-      async (jobs) => {
-        for (const job of jobs) {
-          logger.info(
-            { jobType: job.name, jobId: job.id },
-            "Worker stub received job (Phase 2 will implement)",
-          );
-        }
-      },
-    );
+  const concurrency = getSettings().concurrencyLimit;
+
+  for (const [jobType, handler] of Object.entries(handlers)) {
+    for (let i = 0; i < concurrency; i++) {
+      await boss.work(
+        jobType,
+        { batchSize: 1 },
+        async ([job]: PgBoss.Job<MigrationJobPayload>[]) => {
+          if (!job) return;
+          await handler(job.data);
+        },
+      );
+    }
+    logger.debug({ jobType, concurrency }, "Workers registered");
   }
-  logger.info({ jobTypes: Object.values(JOB_TYPES) }, "Migration workers registered");
+
+  logger.info(
+    { stages: Object.keys(handlers), concurrency },
+    "Migration workers registered",
+  );
 }
