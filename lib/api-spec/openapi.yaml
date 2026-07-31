@@ -3,14 +3,26 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: IMAP Archive Connector — Corporate Memory ingestion platform
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: source-accounts
+    description: Source IMAP account management
+  - name: destination
+    description: Destination archive account management
+  - name: migrations
+    description: Migration run lifecycle
+  - name: settings
+    description: Application settings
+
 paths:
+  # ---------------------------------------------------------------------------
+  # Health
+  # ---------------------------------------------------------------------------
   /healthz:
     get:
       operationId: healthCheck
@@ -24,13 +36,1740 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # ---------------------------------------------------------------------------
+  # Source Accounts
+  # ---------------------------------------------------------------------------
+  /source-accounts:
+    get:
+      operationId: listSourceAccounts
+      tags: [source-accounts]
+      summary: List source accounts
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/SourceAccountStatus"
+        - name: groupName
+          in: query
+          schema:
+            type: string
+        - name: tag
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paginated list of source accounts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceAccountListResponse"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      operationId: createSourceAccount
+      tags: [source-accounts]
+      summary: Create a source account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSourceAccountRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceAccount"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /source-accounts/import:
+    post:
+      operationId: importSourceAccountsCsv
+      tags: [source-accounts]
+      summary: Bulk import source accounts from CSV
+      description: |
+        Accepts a CSV file with columns: host, port, username, password, groupName, tags, notes.
+        Returns a summary of inserted, updated, and failed rows.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: CSV file (UTF-8, with header row)
+                updateExisting:
+                  type: boolean
+                  default: false
+                  description: If true, update accounts that already exist (matched by username+host)
+      responses:
+        "200":
+          description: Import summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportCsvResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /source-accounts/{id}:
+    get:
+      operationId: getSourceAccount
+      tags: [source-accounts]
+      summary: Get a source account
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Source account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceAccount"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      operationId: updateSourceAccount
+      tags: [source-accounts]
+      summary: Update a source account
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSourceAccountRequest"
+      responses:
+        "200":
+          description: Updated source account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceAccount"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      operationId: deleteSourceAccount
+      tags: [source-accounts]
+      summary: Delete a source account
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /source-accounts/{id}/enable:
+    post:
+      operationId: enableSourceAccount
+      tags: [source-accounts]
+      summary: Enable a source account
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Updated source account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceAccount"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /source-accounts/{id}/disable:
+    post:
+      operationId: disableSourceAccount
+      tags: [source-accounts]
+      summary: Disable a source account
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Updated source account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceAccount"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /source-accounts/{id}/test:
+    post:
+      operationId: testSourceAccountConnection
+      tags: [source-accounts]
+      summary: Test IMAP connectivity for a source account
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Connection test result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionTestResult"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /source-accounts/{id}/discover-folders:
+    post:
+      operationId: discoverSourceAccountFolders
+      tags: [source-accounts]
+      summary: Discover IMAP folders for a source account
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Discovered folders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscoveredFoldersResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  # ---------------------------------------------------------------------------
+  # Destination Account
+  # ---------------------------------------------------------------------------
+  /destination:
+    get:
+      operationId: getDestinationAccount
+      tags: [destination]
+      summary: Get the destination archive account
+      responses:
+        "200":
+          description: Destination account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DestinationAccount"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      operationId: setDestinationAccount
+      tags: [destination]
+      summary: Set (upsert) the destination archive account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetDestinationAccountRequest"
+      responses:
+        "200":
+          description: Upserted destination account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DestinationAccount"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      operationId: deleteDestinationAccount
+      tags: [destination]
+      summary: Delete the destination account configuration
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /destination/test:
+    post:
+      operationId: testDestinationConnection
+      tags: [destination]
+      summary: Test IMAP connectivity for the destination account
+      responses:
+        "200":
+          description: Connection test result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionTestResult"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /destination/folders:
+    get:
+      operationId: listDestinationFolders
+      tags: [destination]
+      summary: List folders on the destination account
+      responses:
+        "200":
+          description: Discovered folders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscoveredFoldersResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  # ---------------------------------------------------------------------------
+  # Migration Runs
+  # ---------------------------------------------------------------------------
+  /migrations:
+    get:
+      operationId: listMigrationRuns
+      tags: [migrations]
+      summary: List migration runs
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/MigrationRunStatus"
+      responses:
+        "200":
+          description: Paginated list of migration runs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MigrationRunListResponse"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      operationId: createMigrationRun
+      tags: [migrations]
+      summary: Create and enqueue a new migration run
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMigrationRunRequest"
+      responses:
+        "201":
+          description: Created migration run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MigrationRun"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /migrations/{id}:
+    get:
+      operationId: getMigrationRun
+      tags: [migrations]
+      summary: Get a migration run
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Migration run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MigrationRun"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /migrations/{id}/pause:
+    post:
+      operationId: pauseMigrationRun
+      tags: [migrations]
+      summary: Pause a running migration
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Updated migration run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MigrationRun"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /migrations/{id}/resume:
+    post:
+      operationId: resumeMigrationRun
+      tags: [migrations]
+      summary: Resume a paused migration
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Updated migration run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MigrationRun"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /migrations/{id}/cancel:
+    post:
+      operationId: cancelMigrationRun
+      tags: [migrations]
+      summary: Cancel a migration run
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Updated migration run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MigrationRun"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /migrations/{id}/progress:
+    get:
+      operationId: streamMigrationProgress
+      tags: [migrations]
+      summary: Stream real-time migration progress via Server-Sent Events
+      description: |
+        Returns a text/event-stream. Each event is a JSON-serialised
+        MigrationProgressEvent. Clients should use the native EventSource API
+        rather than the generated React Query hook for this endpoint.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: SSE stream
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/MigrationProgressEvent"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /migrations/{id}/report:
+    get:
+      operationId: getMigrationRunReport
+      tags: [migrations]
+      summary: Get the summary report for a migration run
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Migration run report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MigrationRunReport"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  # ---------------------------------------------------------------------------
+  # Migration Jobs
+  # ---------------------------------------------------------------------------
+  /migrations/{id}/jobs:
+    get:
+      operationId: listMigrationJobs
+      tags: [migrations]
+      summary: List jobs for a migration run
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/MigrationJobStatus"
+      responses:
+        "200":
+          description: Paginated list of migration jobs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MigrationJobListResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /migrations/{id}/jobs/{jobId}:
+    get:
+      operationId: getMigrationJob
+      tags: [migrations]
+      summary: Get a single migration job
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Migration job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MigrationJob"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  # ---------------------------------------------------------------------------
+  # Folder Mappings
+  # ---------------------------------------------------------------------------
+  /migrations/{id}/folder-mappings:
+    get:
+      operationId: listFolderMappings
+      tags: [migrations]
+      summary: List folder mappings for a migration run
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Folder mappings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FolderMappingListResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      operationId: createFolderMapping
+      tags: [migrations]
+      summary: Add a folder mapping rule to a migration run
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFolderMappingRequest"
+      responses:
+        "201":
+          description: Created folder mapping
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FolderMapping"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /migrations/{id}/folder-mappings/{mappingId}:
+    put:
+      operationId: updateFolderMapping
+      tags: [migrations]
+      summary: Update a folder mapping rule
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: mappingId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateFolderMappingRequest"
+      responses:
+        "200":
+          description: Updated folder mapping
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FolderMapping"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      operationId: deleteFolderMapping
+      tags: [migrations]
+      summary: Delete a folder mapping rule
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: mappingId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  # ---------------------------------------------------------------------------
+  # Audit Logs
+  # ---------------------------------------------------------------------------
+  /migrations/{id}/audit-logs:
+    get:
+      operationId: listAuditLogs
+      tags: [migrations]
+      summary: List audit log entries for a migration run
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/AuditLogStatus"
+        - name: sourceAccountId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: fromDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: toDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Paginated audit log entries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditLogListResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /migrations/{id}/audit-logs/export:
+    get:
+      operationId: exportAuditLogs
+      tags: [migrations]
+      summary: Export audit logs as CSV
+      description: |
+        Streams a CSV file. Use window.location or a direct fetch with the
+        Accept header set to text/csv rather than the generated React Query hook.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: sourceAccountId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: fromDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: toDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: CSV file
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  # ---------------------------------------------------------------------------
+  # Verification Results
+  # ---------------------------------------------------------------------------
+  /migrations/{id}/verification:
+    get:
+      operationId: listVerificationResults
+      tags: [migrations]
+      summary: List per-folder verification results for a migration run
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/VerificationStatus"
+      responses:
+        "200":
+          description: Paginated verification results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerificationResultListResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  # ---------------------------------------------------------------------------
+  # Settings
+  # ---------------------------------------------------------------------------
+  /settings:
+    get:
+      operationId: getSettings
+      tags: [settings]
+      summary: Get application settings
+      responses:
+        "200":
+          description: Current settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      operationId: updateSettings
+      tags: [settings]
+      summary: Update application settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSettingsRequest"
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+# =============================================================================
+# Components
+# =============================================================================
 components:
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+
+  responses:
+    BadRequest:
+      description: Validation error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Conflict:
+      description: Operation not valid for current resource state
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    InternalError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
   schemas:
+    # -------------------------------------------------------------------------
+    # Shared
+    # -------------------------------------------------------------------------
     HealthStatus:
       type: object
+      required: [status]
       properties:
         status:
           type: string
-      required:
-        - status
 
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+
+    PaginationMeta:
+      type: object
+      required: [total, page, limit, totalPages]
+      properties:
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+        totalPages:
+          type: integer
+
+    # -------------------------------------------------------------------------
+    # Source Accounts
+    # -------------------------------------------------------------------------
+    SourceAccountStatus:
+      type: string
+      enum: [active, disabled, error]
+
+    SourceAccount:
+      type: object
+      required: [id, host, port, username, tags, status, retryCount, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        host:
+          type: string
+        port:
+          type: integer
+        username:
+          type: string
+        groupName:
+          type: string
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+        status:
+          $ref: "#/components/schemas/SourceAccountStatus"
+        notes:
+          type: string
+          nullable: true
+        lastError:
+          type: string
+          nullable: true
+        retryCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    SourceAccountListResponse:
+      type: object
+      required: [items, pagination]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SourceAccount"
+        pagination:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    CreateSourceAccountRequest:
+      type: object
+      required: [host, port, username, password]
+      properties:
+        host:
+          type: string
+        port:
+          type: integer
+          default: 993
+        username:
+          type: string
+        password:
+          type: string
+          description: Plaintext password — encrypted before storage
+        groupName:
+          type: string
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+          default: []
+        notes:
+          type: string
+          nullable: true
+
+    UpdateSourceAccountRequest:
+      type: object
+      properties:
+        host:
+          type: string
+        port:
+          type: integer
+        username:
+          type: string
+        password:
+          type: string
+          description: Plaintext password — encrypted before storage
+        groupName:
+          type: string
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+        notes:
+          type: string
+          nullable: true
+
+    ImportCsvResponse:
+      type: object
+      required: [inserted, updated, failed, errors]
+      properties:
+        inserted:
+          type: integer
+        updated:
+          type: integer
+        failed:
+          type: integer
+        errors:
+          type: array
+          items:
+            type: object
+            required: [row, message]
+            properties:
+              row:
+                type: integer
+              message:
+                type: string
+
+    ConnectionTestResult:
+      type: object
+      required: [success, latencyMs]
+      properties:
+        success:
+          type: boolean
+        latencyMs:
+          type: integer
+          nullable: true
+        folderCount:
+          type: integer
+          nullable: true
+        error:
+          type: string
+          nullable: true
+
+    DiscoveredFolder:
+      type: object
+      required: [path, delimiter]
+      properties:
+        path:
+          type: string
+        delimiter:
+          type: string
+          nullable: true
+        flags:
+          type: array
+          items:
+            type: string
+
+    DiscoveredFoldersResponse:
+      type: object
+      required: [folders]
+      properties:
+        folders:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscoveredFolder"
+
+    # -------------------------------------------------------------------------
+    # Destination Account
+    # -------------------------------------------------------------------------
+    DestinationAccountStatus:
+      type: string
+      enum: [untested, active, error]
+
+    DestinationAccount:
+      type: object
+      required: [id, host, port, username, status, retryCount, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        host:
+          type: string
+        port:
+          type: integer
+        username:
+          type: string
+        status:
+          $ref: "#/components/schemas/DestinationAccountStatus"
+        lastTestedAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastError:
+          type: string
+          nullable: true
+        retryCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    SetDestinationAccountRequest:
+      type: object
+      required: [host, port, username, password]
+      properties:
+        host:
+          type: string
+        port:
+          type: integer
+          default: 993
+        username:
+          type: string
+        password:
+          type: string
+          description: Plaintext password — encrypted before storage
+
+    # -------------------------------------------------------------------------
+    # Migration Runs
+    # -------------------------------------------------------------------------
+    MigrationRunStatus:
+      type: string
+      enum: [pending, running, paused, completed, completed_with_errors, failed, cancelled]
+
+    MigrationRun:
+      type: object
+      required:
+        - id
+        - status
+        - totalAccounts
+        - completedAccounts
+        - failedAccounts
+        - totalMessages
+        - copiedMessages
+        - totalBytes
+        - copiedBytes
+        - errorCount
+        - retryCount
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/MigrationRunStatus"
+        dateFilterFrom:
+          type: string
+          format: date-time
+          nullable: true
+        dateFilterTo:
+          type: string
+          format: date-time
+          nullable: true
+        totalAccounts:
+          type: integer
+        completedAccounts:
+          type: integer
+        failedAccounts:
+          type: integer
+        totalMessages:
+          type: number
+        copiedMessages:
+          type: number
+        totalBytes:
+          type: number
+        copiedBytes:
+          type: number
+        errorCount:
+          type: integer
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        retryCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    MigrationRunListResponse:
+      type: object
+      required: [items, pagination]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MigrationRun"
+        pagination:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    CreateMigrationRunRequest:
+      type: object
+      required: [sourceAccountIds]
+      properties:
+        sourceAccountIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          minItems: 1
+          description: IDs of source accounts to include in this migration run
+        dateFilterFrom:
+          type: string
+          format: date-time
+          nullable: true
+          description: Only migrate messages received on or after this date
+        dateFilterTo:
+          type: string
+          format: date-time
+          nullable: true
+          description: Only migrate messages received on or before this date
+
+    MigrationRunReport:
+      type: object
+      required:
+        - migrationRunId
+        - status
+        - totalAccounts
+        - completedAccounts
+        - failedAccounts
+        - totalMessages
+        - copiedMessages
+        - totalBytes
+        - copiedBytes
+        - elapsedMs
+        - verificationPassRate
+        - retryRecommendations
+      properties:
+        migrationRunId:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/MigrationRunStatus"
+        totalAccounts:
+          type: integer
+        completedAccounts:
+          type: integer
+        failedAccounts:
+          type: integer
+        totalMessages:
+          type: number
+        copiedMessages:
+          type: number
+        totalBytes:
+          type: number
+        copiedBytes:
+          type: number
+        elapsedMs:
+          type: number
+          nullable: true
+        verificationPassRate:
+          type: number
+          nullable: true
+          description: 0-1 fraction of folders that passed verification
+        retryRecommendations:
+          type: array
+          items:
+            type: object
+            required: [sourceAccountId, username, reason]
+            properties:
+              sourceAccountId:
+                type: string
+                format: uuid
+              username:
+                type: string
+              reason:
+                type: string
+
+    # -------------------------------------------------------------------------
+    # Migration Jobs
+    # -------------------------------------------------------------------------
+    MigrationJobStage:
+      type: string
+      enum: [connect, folder_discovery, estimate, copy, verify, finalize]
+
+    MigrationJobStatus:
+      type: string
+      enum: [pending, running, paused, completed, failed, cancelled]
+
+    MigrationJob:
+      type: object
+      required:
+        - id
+        - migrationRunId
+        - sourceAccountId
+        - stage
+        - status
+        - totalFolders
+        - completedFolders
+        - totalMessages
+        - copiedMessages
+        - totalBytes
+        - copiedBytes
+        - retryCount
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        migrationRunId:
+          type: string
+          format: uuid
+        sourceAccountId:
+          type: string
+          format: uuid
+        stage:
+          $ref: "#/components/schemas/MigrationJobStage"
+        status:
+          $ref: "#/components/schemas/MigrationJobStatus"
+        totalFolders:
+          type: integer
+        completedFolders:
+          type: integer
+        totalMessages:
+          type: number
+        copiedMessages:
+          type: number
+        totalBytes:
+          type: number
+        copiedBytes:
+          type: number
+        currentFolder:
+          type: string
+          nullable: true
+        workerId:
+          type: string
+          nullable: true
+        pgBossJobId:
+          type: string
+          nullable: true
+        lastError:
+          type: string
+          nullable: true
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        retryCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    MigrationJobListResponse:
+      type: object
+      required: [items, pagination]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MigrationJob"
+        pagination:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    # -------------------------------------------------------------------------
+    # Folder Mappings
+    # -------------------------------------------------------------------------
+    FolderMappingType:
+      type: string
+      enum: [manual, wildcard, template]
+
+    FolderMapping:
+      type: object
+      required:
+        - id
+        - migrationRunId
+        - sourcePattern
+        - destinationPattern
+        - mappingType
+        - priority
+        - status
+        - retryCount
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        migrationRunId:
+          type: string
+          format: uuid
+        sourceAccountId:
+          type: string
+          format: uuid
+          nullable: true
+        sourcePattern:
+          type: string
+        destinationPattern:
+          type: string
+        mappingType:
+          $ref: "#/components/schemas/FolderMappingType"
+        priority:
+          type: integer
+        status:
+          type: string
+        retryCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    FolderMappingListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/FolderMapping"
+
+    CreateFolderMappingRequest:
+      type: object
+      required: [sourcePattern, destinationPattern]
+      properties:
+        sourceAccountId:
+          type: string
+          format: uuid
+          nullable: true
+          description: If null, this mapping applies to all accounts in the run
+        sourcePattern:
+          type: string
+          description: "Exact folder name, wildcard (e.g. Projects/*), or * for all"
+        destinationPattern:
+          type: string
+          description: "Destination path with optional {account} and {folder} placeholders"
+        mappingType:
+          $ref: "#/components/schemas/FolderMappingType"
+        priority:
+          type: integer
+          default: 0
+
+    UpdateFolderMappingRequest:
+      type: object
+      properties:
+        sourcePattern:
+          type: string
+        destinationPattern:
+          type: string
+        mappingType:
+          $ref: "#/components/schemas/FolderMappingType"
+        priority:
+          type: integer
+
+    # -------------------------------------------------------------------------
+    # Audit Logs
+    # -------------------------------------------------------------------------
+    AuditLogStatus:
+      type: string
+      enum: [success, failure, warning, info]
+
+    AuditLog:
+      type: object
+      required:
+        - id
+        - migrationRunId
+        - sourceAccountId
+        - operation
+        - status
+        - retryCount
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        migrationRunId:
+          type: string
+          format: uuid
+        migrationJobId:
+          type: string
+          format: uuid
+          nullable: true
+        sourceAccountId:
+          type: string
+          format: uuid
+        operation:
+          type: string
+        sourceFolder:
+          type: string
+          nullable: true
+        destinationFolder:
+          type: string
+          nullable: true
+        messageId:
+          type: string
+          nullable: true
+        uid:
+          type: integer
+          nullable: true
+        sha256Hash:
+          type: string
+          nullable: true
+        sizeBytes:
+          type: integer
+          nullable: true
+        status:
+          $ref: "#/components/schemas/AuditLogStatus"
+        details:
+          type: string
+          nullable: true
+        errorMessage:
+          type: string
+          nullable: true
+        retryCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    AuditLogListResponse:
+      type: object
+      required: [items, pagination]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditLog"
+        pagination:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    # -------------------------------------------------------------------------
+    # Verification Results
+    # -------------------------------------------------------------------------
+    VerificationStatus:
+      type: string
+      enum: [pending, in_progress, verified, failed_verification, error]
+
+    VerificationResult:
+      type: object
+      required:
+        - id
+        - migrationRunId
+        - migrationJobId
+        - sourceFolder
+        - destinationFolder
+        - serverCount
+        - copiedCount
+        - missingCount
+        - skippedCount
+        - errorCount
+        - sampleVerified
+        - sampleSize
+        - samplePassed
+        - status
+        - retryCount
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        migrationRunId:
+          type: string
+          format: uuid
+        migrationJobId:
+          type: string
+          format: uuid
+        sourceFolder:
+          type: string
+        destinationFolder:
+          type: string
+        serverCount:
+          type: integer
+        copiedCount:
+          type: integer
+        missingCount:
+          type: integer
+        skippedCount:
+          type: integer
+        errorCount:
+          type: integer
+        sampleVerified:
+          type: boolean
+        sampleSize:
+          type: integer
+        samplePassed:
+          type: integer
+        status:
+          $ref: "#/components/schemas/VerificationStatus"
+        failureDetails:
+          type: string
+          nullable: true
+        verifiedAt:
+          type: string
+          format: date-time
+          nullable: true
+        retryCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    VerificationResultListResponse:
+      type: object
+      required: [items, pagination]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/VerificationResult"
+        pagination:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    # -------------------------------------------------------------------------
+    # Progress SSE event (document only; use native EventSource in the client)
+    # -------------------------------------------------------------------------
+    MigrationProgressEventType:
+      type: string
+      enum:
+        - migration_progress
+        - account_progress
+        - folder_progress
+        - stage_change
+        - error
+        - completed
+
+    MigrationProgressEvent:
+      type: object
+      required: [type, migrationRunId, timestamp]
+      properties:
+        type:
+          $ref: "#/components/schemas/MigrationProgressEventType"
+        migrationRunId:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+        overallProgress:
+          type: object
+          nullable: true
+          properties:
+            totalAccounts:
+              type: integer
+            completedAccounts:
+              type: integer
+            failedAccounts:
+              type: integer
+            totalMessages:
+              type: number
+            copiedMessages:
+              type: number
+            totalBytes:
+              type: number
+            copiedBytes:
+              type: number
+            emailsPerSecond:
+              type: number
+              nullable: true
+            bytesPerSecond:
+              type: number
+              nullable: true
+            etaMs:
+              type: number
+              nullable: true
+            elapsedMs:
+              type: number
+        accountProgress:
+          type: object
+          nullable: true
+          properties:
+            sourceAccountId:
+              type: string
+              format: uuid
+            username:
+              type: string
+            stage:
+              $ref: "#/components/schemas/MigrationJobStage"
+            status:
+              $ref: "#/components/schemas/MigrationJobStatus"
+            currentFolder:
+              type: string
+              nullable: true
+            copiedMessages:
+              type: number
+            totalMessages:
+              type: number
+            copiedBytes:
+              type: number
+            totalBytes:
+              type: number
+            errorCount:
+              type: integer
+            retryCount:
+              type: integer
+        error:
+          type: object
+          nullable: true
+          properties:
+            sourceAccountId:
+              type: string
+              format: uuid
+              nullable: true
+            category:
+              type: string
+            message:
+              type: string
+            isFatal:
+              type: boolean
+
+    # -------------------------------------------------------------------------
+    # Settings
+    # -------------------------------------------------------------------------
+    Settings:
+      type: object
+      required: [concurrencyLimit, batchSize, retryLimit, retryDelayMs]
+      properties:
+        concurrencyLimit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          description: Number of source accounts to migrate concurrently
+        batchSize:
+          type: integer
+          minimum: 1
+          maximum: 500
+          description: Number of messages to fetch per IMAP batch
+        retryLimit:
+          type: integer
+          minimum: 0
+          maximum: 10
+          description: Maximum number of retries per failed operation
+        retryDelayMs:
+          type: integer
+          minimum: 1000
+          description: Initial retry delay in milliseconds (doubles each retry)
+
+    UpdateSettingsRequest:
+      type: object
+      properties:
+        concurrencyLimit:
+          type: integer
+          minimum: 1
+          maximum: 50
+        batchSize:
+          type: integer
+          minimum: 1
+          maximum: 500
+        retryLimit:
+          type: integer
+          minimum: 0
+          maximum: 10
+        retryDelayMs:
+          type: integer
+          minimum: 1000

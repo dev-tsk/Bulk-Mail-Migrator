@@ -3,7 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "codegen": "orval --config ./orval.config.ts && pnpm -w run typecheck:libs"
+    "codegen": "orval --config ./orval.config.ts && pnpm run codegen:patch && pnpm -w run typecheck:libs",
+    "codegen:patch": "node codegen-patch.mjs"
   },
   "devDependencies": {
     "orval": "^8.23.0"
